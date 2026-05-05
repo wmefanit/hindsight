@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hs"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi[standard]>=0.120.3",
+  "pydantic>=2.0.0",
+  "python-dotenv>=1.0.0",
+  "uvicorn>=0.38.0",
+  "hindsight-client>=0.5.6",
+]
+
+[project.scripts]
+hs = "hs.main:main"
+
+[tool.setuptools]
+packages = ["hs"]

@@ -386,6 +386,7 @@ class OpenAIEmbeddings(Embeddings):
         base_url: str | None = None,
         batch_size: int = 100,
         max_retries: int = 3,
+        output_dimensions: int | None = None,
     ):
         """
         Initialize OpenAI embeddings client.
@@ -402,6 +403,7 @@ class OpenAIEmbeddings(Embeddings):
         self.base_url = base_url
         self.batch_size = batch_size
         self.max_retries = max_retries
+        self.output_dimensions = output_dimensions
         self._client = None
         self._dimension: int | None = None
 
@@ -449,10 +451,22 @@ class OpenAIEmbeddings(Embeddings):
             self._dimension = self.MODEL_DIMENSIONS[self.model]
         else:
             # Do a test embedding to detect dimension
-            response = self._client.embeddings.create(
-                model=self.model,
-                input=["test"],
-            )
+            create_kwargs = {
+                "model": self.model,
+                "input": ["test"],
+            }
+            if self.output_dimensions is not None:
+                create_kwargs["dimensions"] = self.output_dimensions
+            import time
+            for attempt in range(self.max_retries):
+                try:
+                    response = self._client.embeddings.create(**create_kwargs)
+                    break
+                except Exception as e:
+                    if attempt == self.max_retries - 1:
+                        raise
+                    logger.warning(f"Embedding initialization failed (attempt {attempt + 1}/{self.max_retries}): {e}. Retrying...")
+                    time.sleep(2 ** attempt)
             if response.data:
                 self._dimension = len(response.data[0].embedding)
 
@@ -480,13 +494,26 @@ class OpenAIEmbeddings(Embeddings):
         for i in range(0, len(texts), self.batch_size):
             batch = texts[i : i + self.batch_size]
 
-            response = self._client.embeddings.create(
-                model=self.model,
-                input=batch,
-            )
+            create_kwargs = {
+                "model": self.model,
+                "input": batch,
+            }
+            if self.output_dimensions is not None:
+                create_kwargs["dimensions"] = self.output_dimensions
+            
+            import time
+            for attempt in range(self.max_retries):
+                try:
+                    response = self._client.embeddings.create(**create_kwargs)
+                    break
+                except Exception as e:
+                    if attempt == self.max_retries - 1:
+                        raise
+                    logger.warning(f"Embedding batch failed (attempt {attempt + 1}/{self.max_retries}): {e}. Retrying...")
+                    time.sleep(2 ** attempt)
 
             # Sort by index to ensure correct order
-            batch_embeddings = sorted(response.data, key=lambda x: x.index)
+            batch_embeddings = sorted(response.data, key=lambda x: x.index if x.index is not None else 0)
             all_embeddings.extend([e.embedding for e in batch_embeddings])
 
         return all_embeddings
@@ -1140,6 +1167,7 @@ def create_embeddings_from_env() -> Embeddings:
             model=model,
             base_url=base_url,
             batch_size=config.embeddings_openai_batch_size,
+            output_dimensions=config.embeddings_openai_output_dimensions,
         )
     elif provider == "openrouter":
         api_key = config.embeddings_openrouter_api_key
@@ -1153,6 +1181,7 @@ def create_embeddings_from_env() -> Embeddings:
             model=config.embeddings_openrouter_model,
             base_url="https://openrouter.ai/api/v1",
             batch_size=config.embeddings_openai_batch_size,
+            output_dimensions=config.embeddings_openai_output_dimensions,
         )
     elif provider == "cohere":
         api_key = config.embeddings_cohere_api_key
