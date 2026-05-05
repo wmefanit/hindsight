@@ -157,7 +157,14 @@ class HSService:
         lines = []
         for r in (resp.results or [])[: req.limit]:
             source_id = getattr(r, "document_id", None)
-            facts.append({"text": r.text, "source_id": source_id})
+            relevance = getattr(r, "relevance", None)
+            fact_type = getattr(r, "fact_type", None)
+            facts.append({
+                "text": r.text,
+                "source_id": source_id,
+                "score": relevance,
+                "category": fact_type,
+            })
             lines.append(f"- {r.text} [source: {source_id}]")
         return {"text": "\n".join(lines), "facts": facts, "used_messages": len(window)}
 
